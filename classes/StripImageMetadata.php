@@ -42,6 +42,7 @@ final class StripImageMetadata {
 	 * @return void
 	 */
 	public function init() :void {
+		add_filter( 'image_strip_meta', [$this, 'control_wp_image_strip_meta'] );
 		add_action( 'admin_menu', [$this, 'menu_init'] );
 		add_action( 'admin_init', [$this, 'settings_init'] );
 		add_action( 'admin_enqueue_scripts', [$this, 'enqueue_media_admin_script'] );
@@ -51,6 +52,20 @@ final class StripImageMetadata {
 		add_filter( 'bulk_actions-upload', [$this, 'register_bulk_strip_action'] );
 		add_filter( 'handle_bulk_actions-upload', [$this, 'handle_bulk_strip_action'], 10, 3 );
 		$this->admin_notices();
+	}
+
+	/**
+	 * Preserve image metadata during WordPress image processing
+	 * when metadata stripping is controlled by this plugin.
+	 */
+	public function control_wp_image_strip_meta( bool $strip_meta ): bool {
+		$settings = $this->get_plugin_settings();
+
+		if ( $settings['strip_active'] === 'disabled' ) {
+			return $strip_meta;
+		}
+
+		return false;
 	}
 
 	/**
@@ -673,7 +688,6 @@ final class StripImageMetadata {
 						}
 						
 						$image->clear();
-						$image->destroy();
 					} catch ( \Exception $e ) {
 						$this->logger( 'WP Strip Image Metadata: error reading EXIF data: ' . $e->getMessage() );
 					}
@@ -709,8 +723,8 @@ final class StripImageMetadata {
 							$exifData['ICC-Profile'] = __('No ICC Profile found','wp-strip-image-metadata');
 						}
 					
+					$allSubsizesExif[$key]['shortEdge'] = min( $image->getImageWidth(), $image->getImageHeight() );
 					$image->clear();
-					$image->destroy();
 
 					// collect all exif data for all subsizes in one array
 					$allSubsizesExif[ $key ]['size'] = $size;
@@ -725,7 +739,7 @@ final class StripImageMetadata {
 				usort(
 					$allSubsizesExif,
 					static function ( array $a, array $b ): int {
-						return (int) $a['size'] <=> (int) $b['size'];
+						return (int) $a['shortEdge'] <=> (int) $b['shortEdge'];
 					}
 				);
 			
@@ -733,7 +747,6 @@ final class StripImageMetadata {
 				$sizes = array_column( $allSubsizesExif, 'size' );
 				$hasDifferentSizes = \count( array_unique( $sizes ) ) > 1;
 
-				// TODO: get the formatted exif if there are different sizes, use the first array-entry (smallest image) for that. Print that in Admin Notice.
 				// if all sizes are the same, just print "All Exif-Data are the same."
 				if ( $hasDifferentSizes ) {
 					$formatted_subsize_exif = wp_json_encode(
@@ -1281,7 +1294,7 @@ final class StripImageMetadata {
 		if ( $settings['strip_active'] === 'disabled' ) {return $metadata;}
 
 		// loop through images
-		$paths = $this->get_all_paths_for_image( $attachment_id );
+		$paths = $this->get_all_paths_for_image( $attachment_id, $metadata );
 		foreach ( $paths as $file) {
 			$this->strip_image_metadata( $file );
 		}
@@ -1333,7 +1346,7 @@ final class StripImageMetadata {
 	 *
 	 * @param string $redirect_url The redirect URL.
 	 * @param string $action       The bulk action being taken.
-	 * @param array<int>  $ids          The attachment IDs.
+	 * @param array<int>  $ids     The attachment IDs.
 	 *
 	 * @return string Redirect URL.
 	 */
@@ -1355,7 +1368,7 @@ final class StripImageMetadata {
 			}
 		);
 
-		$paths = array();
+		$paths = [];
 		foreach ( $ids as $id ) {
 			$paths = array_merge( $paths, $this->get_all_paths_for_image( $id ) );
 		}
@@ -1376,8 +1389,8 @@ final class StripImageMetadata {
 		}
 
 		// refine the success number
-		$nIDs = count( $ids );
-		$nPaths = count( $paths );
+		$nIDs = \count( $ids );
+		$nPaths = \count( $paths );
 
 		$redirect_url = remove_query_arg( 'bulk_wp_strip_img_meta_err', $redirect_url );
 		$redirect_url = add_query_arg( ['bulk_wp_strip_img_meta'=>$nIDs, 'bulk_wp_strip_overall'=>$nPaths, 'bulk_wp_strip_number_stripped'=> $nStripped], $redirect_url );
@@ -1388,19 +1401,20 @@ final class StripImageMetadata {
 	 * Given an attachment ID, fetch the path for that image and all paths for generated subsizes.
 	 * Assumes that all subsizes are stored in the same directory as the passed attachment $id.
 	 *
-	 * @todo It'dimensions be nice if there was a more accurate way to discern the path for each generated subsize.
-	 *
 	 * @param int $id The attachment ID.
 	 *
 	 * @return array<string> A unique array of image paths.
 	 */
-	public function get_all_paths_for_image( int $id ) :array {
+	public function get_all_paths_for_image( int $id, ?array $metadata = null ) :array {
 		$paths = [];
 
 		$attachment_path = wp_get_original_image_path( $id ); // The server path to the attachment.
-		$attachment_meta = wp_get_attachment_metadata( $id ); // Array that contains all the subsize file names.
-		if ( $attachment_path === false) { $attachment_path='';}
-		$dir             = dirname( $attachment_path );
+		$attachment_meta = $metadata ?? wp_get_attachment_metadata( $id ); // Array that contains all the subsize file names.
+		
+		if ( $attachment_path === false || $attachment_path==='') {
+			return [];
+		}
+		$dir = dirname( $attachment_path );
 
 		$paths[] = $attachment_path; // The attachment $id path.
 

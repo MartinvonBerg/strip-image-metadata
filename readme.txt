@@ -4,9 +4,9 @@ Contributors: martinvonberg
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=CQA6XZ7LUMBJQ
 Tags: metadata, image, exif, privacy, strip
 Requires at least: 6.0
-Tested up to: 7.1
-Stable tag: 1.8.0
-Requires PHP: 8.0
+Tested up to: 7.2
+Stable tag: 1.9.0
+Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,14 +76,15 @@ DE: Die Konfiguration erfolgt in *Settings > Metadaten entfernen*.
 
 ### Does it work with the new Client-Side Media Processing (WP V7.1+)
 
-No. Currently, the plugin does not process images that WordPress generates using Client-Side Media Processing when uploading images directly in the Block Editor.
+Yes. Starting with plugin version 1.9.0, Client-Side Media Processing is supported. WordPress 7.1 introduced client-side image processing in the Block Editor. WordPress 7.2 extended this functionality to the Media Library and the media upload dialog.
 
-The plugin continues to work normally when images are uploaded through the Media Library.
+By default, client-side image processing removes EXIF, IPTC, XMP, and therefore also embedded copyright information from generated image sizes, including the -scaled image.
 
-By default, WordPress removes EXIF, IPTC, XMP, and therefore also embedded copyright information from the generated image sizes. This also applies to the -scaled image created when an uploaded image exceeds the WordPress big image size threshold (2560 px by default). In this case, the original image may still contain the metadata, but the -scaled image used by WordPress as the full-size web image does not contain the embedded copyright information.
+When metadata stripping is enabled in this plugin, WordPress is instructed to preserve image metadata during client-side processing. The plugin then processes the generated images on the server according to its settings, including the image size threshold, copyright options, ICC profile preservation, and image orientation handling.
 
-Good news: You can use this plugin's Remove Metadata function afterwards (also it should be called 'Add Metadata' now). It can remove unwanted metadata and then add the configured copyright information again. If you set the plugin's size threshold high enough, this can also be applied to all generated WordPress image sizes, including the -scaled image.
-The same can be done for multiple existing images using the plugin's batch processing function.
+This allows you to benefit from client-side image scaling while retaining control over image metadata and embedded copyright information.
+
+For previously uploaded images, you can still use the plugin's Remove Metadata function or its bulk processing function to remove unwanted metadata and add the configured copyright information.
 
 ### How will I know if I have the required Imagick or Gmagick extension on my site?
 
@@ -148,6 +149,11 @@ By default the plugin will process jpg/jpeg, avif and webp files.
 No need to upgrade right now, if you don't use Images in Avif-Format.
 
 == Changelog ==
+
+### 1.9.0 - 2026-12-25
+- Added compatibility with the extended client-side media processing introduced in WordPress 7.2.
+- Therefore set minimum PHP to 8.2.
+- When metadata stripping is enabled, image metadata is preserved during client-side processing and subsequently handled according to the plugin's settings, including the image size threshold and copyright options.
 
 ### 1.8.0 - 2026-08-25
 - bug fix in method 'get_gps_data' from BinaryExifExtractor for wrong formatted tags.
